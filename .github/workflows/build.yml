@@ -1,0 +1,56 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: "8.5"
+      - name: Build helper APK
+        working-directory: android-helper
+        run: gradle assembleDebug --no-daemon
+      - run: cp android-helper/app/build/outputs/apk/debug/app-debug.apk frotta-helper.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frotta-helper
+          path: frotta-helper.apk
+
+  windows:
+    needs: apk
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: frotta-helper
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install pyinstaller
+      - run: pyinstaller --onefile --noconsole --name FrottaTransfer desktop/frotta_transfer.py
+      - name: Package
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://dl.google.com/android/repository/platform-tools-latest-windows.zip -OutFile pt.zip
+          Expand-Archive pt.zip -DestinationPath dist
+          Copy-Item frotta-helper.apk dist/
+          Compress-Archive -Path dist/* -DestinationPath FrottaTransfer-windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FrottaTransfer-windows
+          path: FrottaTransfer-windows.zip
